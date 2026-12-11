@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest'
+import {
+  computeAcousticFingerprint,
+  computeParamDiff,
+  cosineSimilarity,
+  morphPatchParams,
+} from '../src/audio/fingerprint'
+import { SEED_PATCHES } from '../src/audio/presets'
+import { encodePatchMidi, renderPatchWav } from '../src/audio/exporters'
+
+describe('SynthGrove DSP & Acoustic Fingerprinter', () => {
+  it('computes centered, unit-normalized 32-D acoustic vectors + real 48-band preview FFT', () => {
+    expect(SEED_PATCHES).toHaveLength(15)
+    let hasNegative = false
+    const warmTimings: number[] = []
+
+    // Warm up JIT once before measuring warm timing
+    computeAcousticFingerprint(SEED_PATCHES[0].params)
+
+    for (const patch of SEED_PATCHES) {
+      const fp = computeAcousticFingerprint(patch.params)
+      expect(fp.vector).toHaveLength(32)
+      expect(fp.previewWave).toHaveLength(512)
+      expect(fp.previewSpectrum).toHaveLength(48)
+      if (fp.vector.some((v) => v < 0)) hasNegative = true
+      warmTimings.push(fp.computeMs)
+
+      const norm = Math.sqrt(fp.vector.reduce((s, v) => s + v * v, 0))
+      expect(norm).toBeGreaterThan(0.999)
+      expect(norm).toBeLessThan(1.001)
+      expect(fp.axes.warmth).toBeGreaterThanOrEqual(4)
+      expect(fp.axes.brightness).toBeLessThanOrEqual(99)
+      expect(fp.axes.atlasX).toBeGreaterThanOrEqual(-1)
+      expect(fp.axes.atlasX).toBeLessThanOrEqual(1)
+    }
+
+    expect(hasNegative).toBe(true)
+    const sorted = [...warmTimings].sort((a, b) => a - b)
+    const medianWarmMs = sorted[Math.floor(sorted.length / 2)]
+    expect(medianWarmMs).toBeLessThan(20)
+  })
+
+  it('produces wide, perceptually discriminative cosine similarity spread (no positive-orthant compression)', () => {
+    const fps = SEED_PATCHES.map((p) => ({
+      slug: p.slug,
+      fp: computeAcousticFingerprint(p.params),
+    }))
+    const sims: number[] = []
+    for (let i = 0; i < fps.length; i++) {
+      for (let j = i + 1; j < fps.length; j++) {
+        sims.push(cosineSimilarity(fps[i].fp.vector, fps[j].fp.vector))
+      }
+    }
+    const sorted = [...sims].sort((a, b) => a - b)
+    const minSim = sorted[0]
+    const medianSim = sorted[Math.floor(sorted.length / 2)]
+    const maxSim = sorted[sorted.length - 1]
+
+    // Centered vectors span from negative/low dissimilarity to high similarity
+    expect(minSim).toBeLessThan(0.1)
+    expect(medianSim).toBeLessThan(0.45)
+    expect(maxSim).toBeGreaterThan(0.65)
+
+    const analogBass = fps.find((x) => x.slug === 'analog-horizon')!.fp
+    const subPluck = fps.find((x) => x.slug === 'neon-sub-pluck')!.fp
+    const chime = fps.find((x) => x.slug === 'save-point-chime')!.fp
+
+    expect(analogBass.axes.warmth).toBeGreaterThan(chime.axes.warmth)
+    expect(chime.axes.brightness).toBeGreaterThan(analogBass.axes.brightness)
+    expect(cosineSimilarity(analogBass.vector, subPluck.vector)).toBeGreaterThan(
+      cosineSimilarity(analogBass.vector, chime.vector)
+    )
+  })
+
+  it('smoothly morphs parameters between two patches and ranks diffs by perceptual impact', () => {
+    const a = SEED_PATCHES[0].params
+    const b = SEED_PATCHES[5].params
+    const mid = morphPatchParams(a, b, 0.5)
+
+    expect(mid.filterCutoff).toBeGreaterThan(Math.min(a.filterCutoff, b.filterCutoff))
+    expect(mid.filterCutoff).toBeLessThan(Math.max(a.filterCutoff, b.filterCutoff))
+    expect(mid.reverbMix).toBeCloseTo((a.reverbMix + b.reverbMix) / 2, 2)
+
+    const diff = computeParamDiff(a, b)
+    expect(diff.entries.length).toBeGreaterThan(4)
+    expect(diff.entries[0].impact).toBeGreaterThanOrEqual(diff.entries[1].impact)
+    // Perceptual sonic changes rank ahead of tempo
+    expect(diff.entries[0].key).not.toBe('bpm')
+  })
+
+  it('encodes valid RIFF/WAVE 16-bit stereo PCM (loop & oneshot) and SMF Type 0 MIDI files', async () => {
+    const patch = SEED_PATCHES[0]
+    const wavLoop = await renderPatchWav(patch.params, 'loop')
+    expect(String.fromCharCode(...wavLoop.slice(0, 4))).toBe('RIFF')
+    expect(String.fromCharCode(...wavLoop.slice(8, 12))).toBe('WAVE')
+    expect(wavLoop.byteLength).toBeGreaterThan(10_000)
+
+    const wavOneShot = await renderPatchWav(patch.params, 'oneshot')
+    expect(String.fromCharCode(...wavOneShot.slice(0, 4))).toBe('RIFF')
+    expect(wavOneShot.byteLength).toBeGreaterThan(10_000)
+
+    const midi = encodePatchMidi(patch.params, patch.title)
+    expect(String.fromCharCode(...midi.slice(0, 4))).toBe('MThd')
+    expect(String.fromCharCode(...midi.slice(14, 18))).toBe('MTrk')
+    expect(midi.byteLength).toBeGreaterThan(40)
+  })
+})

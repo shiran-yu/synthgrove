@@ -1,0 +1,24 @@
+# Exclude local tooling (1.2 GB .tools/), competition logs, tests, and secrets from Amplify deploys
+.tools/
+.claude/
+.secrets/
+.amplify/
+.venv/
+amplify.local.json
+node_modules/
+dist/
+runs/
+data/
+notes/
+judging/
+submissions/
+tests/
+scripts/
+CLAUDE.md
+BRIEF.md
+STATUS.json
+DEPLOY.md
+CLAIMS.md
+LIMITS.md
+*.tsbuildinfo
+*.log

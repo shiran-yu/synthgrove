@@ -1,0 +1,173 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-chassis: #0e0c0a;
+    --bg-panel: #161310;
+    --bg-elevated: #1f1a15;
+    --border-warm: rgba(240, 168, 75, 0.16);
+    --border-subtle: rgba(243, 236, 224, 0.08);
+    --amber: #f0a84b;
+    --mint: #58d68d;
+    --copper: #e07a5f;
+    --cyan: #67c8e5;
+    --ink: #f3ece0;
+    --ink-secondary: #c5b9aa;
+    --ink-muted: #9a8d7e; /* >= 5.5:1 on #161310 & #0f0c0a (passes WCAG AA) */
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    background-color: var(--bg-chassis);
+    color: var(--ink);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  .font-serif-display {
+    font-family: 'Instrument Serif', Georgia, serif;
+  }
+
+  .font-mono-tech {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+/* Semantic utility tokens backed by :root variables */
+.text-ink-muted {
+  color: var(--ink-muted);
+}
+
+.text-ink-secondary {
+  color: var(--ink-secondary);
+}
+
+.bg-panel {
+  background-color: var(--bg-panel);
+}
+
+/* Tactile hardware fader track with unipolar + center-origin bipolar fill and WCAG focus ring */
+input[type='range'].synth-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    rgba(243, 236, 224, 0.13) 0%,
+    rgba(243, 236, 224, 0.13) var(--fill-start, 0%),
+    rgba(240, 168, 75, 0.72) var(--fill-start, 0%),
+    rgba(240, 168, 75, 0.72) var(--fill-end, var(--fill-pct, 50%)),
+    rgba(243, 236, 224, 0.13) var(--fill-end, var(--fill-pct, 50%)),
+    rgba(243, 236, 224, 0.13) 100%
+  );
+}
+
+input[type='range'].synth-slider.cyan-thumb {
+  background: linear-gradient(
+    to right,
+    rgba(243, 236, 224, 0.13) 0%,
+    rgba(243, 236, 224, 0.13) var(--fill-start, 0%),
+    rgba(103, 200, 229, 0.72) var(--fill-start, 0%),
+    rgba(103, 200, 229, 0.72) var(--fill-end, var(--fill-pct, 50%)),
+    rgba(243, 236, 224, 0.13) var(--fill-end, var(--fill-pct, 50%)),
+    rgba(243, 236, 224, 0.13) 100%
+  );
+}
+
+input[type='range'].synth-slider:focus {
+  outline: none;
+}
+
+input[type='range'].synth-slider:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+input[type='range'].synth-slider.cyan-thumb:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+input[type='range'].synth-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--amber);
+  border: 2px solid var(--bg-chassis);
+  box-shadow: 0 0 0 1px rgba(240, 168, 75, 0.65);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+input[type='range'].synth-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+input[type='range'].synth-slider.cyan-thumb::-webkit-slider-thumb {
+  background: var(--cyan);
+  box-shadow: 0 0 0 1px rgba(103, 200, 229, 0.7);
+}
+
+input[type='range'].synth-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--amber);
+  border: 2px solid var(--bg-chassis);
+  box-shadow: 0 0 0 1px rgba(240, 168, 75, 0.65);
+  cursor: pointer;
+}
+
+input[type='range'].synth-slider.cyan-thumb::-moz-range-thumb {
+  background: var(--cyan);
+  box-shadow: 0 0 0 1px rgba(103, 200, 229, 0.7);
+}
+
+/* Phosphor scope frame */
+.scope-frame {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(240, 168, 75, 0.08), transparent 62%),
+    linear-gradient(180deg, #110e0b 0%, #0b0907 100%);
+  box-shadow: inset 0 1px 10px rgba(0, 0, 0, 0.75);
+}
+
+/* Global keyboard focus ring */
+:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #120f0c;
+}
+::-webkit-scrollbar-thumb {
+  background: #2f2720;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #463a2e;
+}

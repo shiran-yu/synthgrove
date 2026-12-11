@@ -1,0 +1,39 @@
+{
+  "name": "synthgrove",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "SynthGrove — Collaborative browser synthesizer with living PostgreSQL ltree patch genealogy and pgvector acoustic search on AWS Amplify Gen 3",
+  "scripts": {
+    "dev": "vite",
+    "dev:pglite": "node scripts/dev-pglite-server.mjs",
+    "dev:local": "node scripts/dev-local-all.mjs",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:login": "node scripts/check-login.mjs",
+    "capture:demo": "node scripts/capture-demo.mjs"
+  },
+  "dependencies": {
+    "@aws-amplifygen3/backend-client-js": "^1.0.0",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-pgvector": "^0.1.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright": "^1.65.2",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
