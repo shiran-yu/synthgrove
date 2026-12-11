@@ -26,6 +26,8 @@ notes/setup.md
 notes/final.md
 notes/judge-round3.md
 notes/scoremap.md
+notes/swarm.md
+notes/briefs/
 scripts/check-submission.mjs
 wandb/
 *.pt

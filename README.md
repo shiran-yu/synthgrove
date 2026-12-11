@@ -56,7 +56,7 @@ SynthGrove uses **only** AWS Amplify Gen 3 (zero Bedrock, zero external S3 bucke
 | Layer | Technology | Role in SynthGrove |
 |---|---|---|
 | **Hosting & Security** | Amplify Gen 3 Static Hosting (`dist/` + `"spa_fallback": "/index.html"`) + AWS WAF & Shield Standard | Fast CDN delivery of Vite 8 + React 19 + TypeScript bundle (~145 kB gzipped entry JS; ~196 kB total gzipped JS across 14 code-split chunks + ~9.4 kB gzipped CSS). |
-| **Database** | Amplify Gen 3 Managed PostgreSQL 17 (Aurora PostgreSQL) | Stores compact ~2.3 KB synth patch rows, mean-centered 32-D `pgvector` embeddings (HNSW cosine index), `ltree` genealogy paths (with leakproof B-tree `root_id` lookup under RLS), `tsvector` + `pg_trgm` fuzzy text search, and collaborative studios (~7.5 MB total relation size at 2,000 patches including heap, TOAST, and indexes). |
+| **Database** | Amplify Gen 3 Managed PostgreSQL 17 (Aurora PostgreSQL) | Stores compact ~2.3 KB synth patch rows, mean-centered 32-D `pgvector` embeddings (HNSW cosine index), `ltree` genealogy paths (with leakproof B-tree `root_id` lookup under RLS), `tsvector` + `pg_trgm` fuzzy text search, and collaborative studios (~7.5 MB estimated total relation size at 2,000 patches including heap, TOAST, and indexes). |
 | **Authentication** | Amplify Gen 3 Managed Better Auth (`amplify.jsonc` `backend.auth`) | Email + password sign-up/sign-in with lazy `public.profiles` creation (respecting Amplify Gen 3's no-trigger rule on `auth."user"`). |
 | **Data API & SDK** | PostgREST-compatible `/rest` + `/rest/rpc` via `@aws-amplifygen3/backend-client-js` | Five RPCs (`find_similar_patches`, `search_patches`, `get_patch_tree`, `atlas_summary`, `leave_studio`) run `SECURITY INVOKER` directly under RLS; six mutation/counter RPCs (`fork_patch`, `create_root_patch`, `create_studio`, `join_studio_by_code`, `toggle_patch_star`, `record_patch_play`) run narrowly scoped `SECURITY DEFINER` functions with strict `auth.uid()`, studio membership, and `private.is_valid_synth_params()` checks. Direct REST `INSERT`/`UPDATE` on `patches`, `INSERT`/`DELETE` on `patch_stars`, and `INSERT` on `studios` are revoked (owners have column-scoped `UPDATE (name, description)` on `studios`). |
 | **Row-Level Security** | Native PostgreSQL RLS + `private.my_studio_ids()` (`SECURITY DEFINER`, `set search_path = ''`) | Enforces public atlas reads, owner-only private drafts, and invite-gated private studio isolation across all 5 `public` tables and `security_invoker = true` views. |
@@ -70,7 +70,7 @@ Plan allowances below are quoted directly from the [AWS Amplify Pricing page](ht
 | Resource | Amplify Basic Plan Allowance | SynthGrove Design Footprint |
 |---|---|---|
 | Static Hosting & Builds | 5 vCPU-hrs, 400 GB-hrs, 1M requests, 100 GB transfer | Static Vite bundle (~145 kB gzipped entry JS); zero SSR compute on page loads. |
-| Managed PG17 + Data API + Better Auth | 100 BCU-hrs/mo, 1 GB DB storage | **Live cloud preview verified (`2026-12-09`):** `PostgreSQL 17.9` (`vector 0.8.1`, `ltree 1.3`, `pg_trgm 1.6`), **`296 kB`** for 15 starter patches (`~7.5 MB` measured at 2,000 patches), **`0.2011 BCU-hrs`** used across initial migrations + verification, and **`0` findings** from `aws amplifygen3 db lint --env preview --schema public,private --level performance`. Active branches stay running until deleted or paused; on Basic, an unused backend pauses after 7 days of total inactivity across all branches (`aws amplifygen3 backend resume` resumes it) and pauses rather than billing on limit exhaustion. |
+| Managed PG17 + Data API + Better Auth | 100 BCU-hrs/mo, 1 GB DB storage | **Live cloud preview verified (`2026-12-09`):** `PostgreSQL 17.9` (`vector 0.8.1`, `ltree 1.3`, `pg_trgm 1.6`), **`296 kB`** for 15 starter patches (`~7.5 MB` estimated at 2,000 patches), **`0.2011 BCU-hrs`** used across initial migrations + verification, and **`0` findings** from `aws amplifygen3 db lint --env preview --schema public,private --level performance`. Active branches stay running until deleted or paused; on Basic, an unused backend pauses after 7 days of total inactivity across all branches (`aws amplifygen3 backend resume` resumes it) and pauses rather than billing on limit exhaustion. |
 | Audio Synthesis, Embeddings & WAV/MIDI Export | 100% Client-Side (Web Audio API + Pure TS DSP) | Zero Bedrock, zero S3, zero external API keys. |
 
 *Full live cloud `preview` deployment logs, `app get` telemetry, `db lint (0 rows)`, and incognito E2E verification are archived in `notes/evidence/04-cloud-preview-deploy.md`.*
@@ -125,11 +125,15 @@ npm test
 AMPLIFY_BACKEND_URL=<url> AMPLIFY_BACKEND_PUBLISHABLE_KEY=<key> \
   CHECK_LOGIN_PASSWORD="<throwaway-password>" npm run check:login
 
-# 4. Headless Chromium 7-beat (11-check) production-bundle E2E & visual audit (requires Playwright Chromium)
-PLAYWRIGHT_BROWSERS_PATH="$PWD/.tools/playwright" node scripts/e2e-audit.mjs
+# 4. Headless Chromium 7-beat (11-check) production-bundle E2E & visual audit
+npx playwright install chromium
+node scripts/e2e-audit.mjs
 
 # 5. Optional: capture anonymous live-preview B-roll without creating a test account
-PLAYWRIGHT_BROWSERS_PATH="$PWD/.tools/playwright" npm run capture:demo
+npm run capture:demo
+
+# 6. Rebuild the captioned demo from local capture assets (FFmpeg with flite + libass)
+python3 scripts/render-demo.py --help
 ```
 
 ---
