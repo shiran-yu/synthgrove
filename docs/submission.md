@@ -74,9 +74,9 @@ Keeping synthesis, acoustic-vector computation, and WAV/MIDI rendering in the br
 
 **Local asset:** 104.5-second captioned MP4 with TTS narration.
 
-**Hosting URL:** pending owner upload
+**Hosting URL:** https://github.com/shiran-yu/synthgrove/releases/download/demo-v1/synthgrove-demo.mp4
 
-**Description:** A concise, captioned SynthGrove walkthrough with TTS narration, showing how a sound can be played, morphed, traced through its genealogy, discovered by timbre, and exported from the browser. At 104.5 seconds, the local video is within the three-minute limit. It is a local demo asset, not a claim of public video availability.
+**Description:** A concise, captioned SynthGrove walkthrough with TTS narration, showing how a sound can be played, morphed, traced through its genealogy, discovered by timbre, and exported from the browser. At 104.5 seconds, the video is within the three-minute limit. The MP4 is publicly available from the project's GitHub release.
 
 ## Submission checklist
 
@@ -94,5 +94,5 @@ Keeping synthesis, acoustic-vector computation, and WAV/MIDI rendering in the br
 - [ ] Confirm the repository URL opens signed out and follow its README setup instructions from a fresh clone.
 - [ ] Select `#personal-expression`, paste the prepared fields, and check that Builder Center preserves the article’s complete text.
 - [ ] Include proof that the official AWS Agent Toolkit `aws-amplify` v3 skill was installed and used to build the app.
-- [ ] Upload the local 104.5-second MP4, replace “pending owner upload” with its real hosted URL, and verify captions, TTS narration, and signed-out playback.
+- [x] Upload the 104.5-second MP4 to the public GitHub release and verify signed-out playback.
 - [ ] Confirm that the public app, repository, Agent Toolkit evidence, article, and demo video all show the same project and current feature set before submitting.
