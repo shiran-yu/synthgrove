@@ -2,6 +2,7 @@
   "name": "synthgrove",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "description": "SynthGrove — Collaborative browser synthesizer with living PostgreSQL ltree patch genealogy and pgvector acoustic search on AWS Amplify Gen 3",
   "scripts": {
