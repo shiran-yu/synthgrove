@@ -1,6 +1,6 @@
 # Creator validation protocol (evidence pending)
 
-This is a pre-declared task protocol, not a results report. No external participant has yet tested SynthGrove. Maya and Sam in the article are design personas, not interviewees.
+This is a pre-declared task protocol, not a results report. No external participant has yet tested SynthGrove. The author names in the starter seed catalog are illustrative fictional names, not interviewees.
 
 ## Purpose
 
@@ -12,7 +12,7 @@ Recruit 3–5 adults through the owner's existing music/game-development contact
 
 ## Setup
 
-- Use the live preview URL in a fresh browser profile.
+- Use the live production URL (`https://synthgrove.amplify.app/`) in a fresh browser profile.
 - Participant may use their own familiar synth/DAW for the baseline task.
 - Do not teach features during the timed task. Say: “Please think aloud; this tests the tool, not you.”
 - Screen-record only with consent. Otherwise take observation notes.

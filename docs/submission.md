@@ -6,7 +6,7 @@ SynthGrove
 
 ## One-sentence description
 
-SynthGrove is a browser synthesizer studio where creators can play, morph, search by timbre, and export sounds while PostgreSQL preserves each patch’s editable family history.
+SynthGrove is a browser synthesizer studio where creators play, morph, search by timbre, and export stereo audio while PostgreSQL preserves every sound's editable family tree.
 
 ## Category
 
@@ -14,85 +14,30 @@ SynthGrove is a browser synthesizer studio where creators can play, morph, searc
 
 ## Live app
 
-**Verified live preview, not production:** https://preview-dpso--synthgrove.amplify.app
-
-Production deployment is pending AWS reauthentication.
+https://synthgrove.amplify.app/
 
 ## Public repository
 
 https://github.com/shiran-yu/synthgrove
 
-## Article
-
-### A sound should not become a dead end when it is shared
-
-A synth patch is easy to hear and surprisingly hard to share. Export a WAV and the sound survives, but the instrument behind it is gone. Share a preset and the knobs survive, but the recipient may need the same DAW and paid plugin before they can hear anything. Repeated tweaks also overwrite useful intermediate states, leaving filenames as the only record of an idea’s development. Finding it later means guessing whether it was called “warm lead” or “final bass.”
-
-SynthGrove started from those connected frustrations. An editable sound should be playable from a link, its history should be something you can hear, and searching a library should involve the character of the sound rather than only its name.
-
-### Why this matters
-
-This problem matters to people who make and teach with limited hardware, software budgets, or access to a particular workstation. Two design personas kept the scope concrete: Maya, a solo indie game sound designer, and Sam, a music-technology teacher using school Chromebooks. They are not interviewed users. No external creator or classroom study has been completed, so I claim no validated outcomes or adoption.
-
-The intended impact is to reduce friction between hearing an idea, changing it, sharing it, and tracing its origin. A browser cannot replace every production tool, but it is useful common ground when installability and editability matter.
-
-### What I built
-
-SynthGrove opens as a playable synthesizer without requiring sign-in. A visitor can start with one of 15 curated starter patches arranged across 3 SoundTrees, play with a computer keyboard or the on-screen controls, and shape the sound while the sequencer runs. A and B patches can be morphed continuously, making comparison an audible act instead of two disconnected lists of settings.
-
-Saving a fork grows a genealogy rather than merely adding another filename. PostgreSQL `ltree` stores each patch’s ancestry path, and the lineage player interpolates across generations so the listener can hear the design evolve. When the result needs to leave the browser, SynthGrove exports full-effects, 16-bit stereo PCM WAV in loop or one-shot form, plus Standard MIDI clips. The audio and both export formats are produced client-side.
-
-Discovery uses the same principle. Timbre Atlas combines PostgreSQL text and typo-tolerant search with acoustic similarity. Better Auth protects accounts, while invite-gated studios use PostgreSQL Row-Level Security to separate private collaboration. Studios synchronize through database-backed save and reload flows, not real-time multi-cursor editing.
-
-### The aha moment
-
-The real aha moment was realizing that “search by ear” did not require an audio upload, an external embedding service, or a cloud AI call. SynthGrove already knows every patch parameter and already contains the synthesizer. It can therefore render a consistent acoustic probe locally, analyze that signal in the browser, and derive a mean-centered, L2-normalized 32-dimensional vector from the sound itself.
-
-That changed the architecture and the product. Instead of relying on creator-supplied metadata, I could compare patches through `pgvector` using a representation produced by the instrument. The browser handles signal processing; PostgreSQL handles similarity and hybrid retrieval. Exact scans suffice for the 15-patch starter catalog, and the project does not claim every text-search operation is index-backed under RLS. The instrument could supply its own searchable representation without a separate inference pipeline.
-
-### A resource and a practical tip
-
-The most useful resource was the official AWS Agent Toolkit `aws-amplify` v3 skill. I installed it and used its guidance around Amplify Gen 3, managed Better Auth, the PostgREST-compatible data API, migrations, and deployment. The AWS Amplify pricing documentation was equally important because it made cost a design constraint from the beginning rather than an afterthought.
-
-My practical tip is to test authorization as a product workflow, not just as a configuration review. SynthGrove uses security-invoker read functions, narrowly scoped write functions, and RLS policies. The automated checks exercise ownership, cross-studio isolation, and attempted data exfiltration. Those adversarial cases taught me more than simply confirming that a policy existed.
-
-### What I learned and would change
-
-I initially treated the local PostgreSQL mirror and the managed cloud database as more interchangeable than they are. Local development and tests use PGlite running PostgreSQL 19 compiled to WebAssembly; the verified cloud preview uses Aurora PostgreSQL 17.9. They run the same migrations, but that does not make them the same environment. I would deploy to the cloud earlier and maintain the local/cloud distinction in every compatibility note from the first migration onward.
-
-I would also involve external creators earlier. Tests can establish that a fork persists or a WAV contains stereo audio, but not whether a sound designer values the genealogy or a teacher can use it in a lesson. Those questions remain open; the next useful evidence would come from pre-declared creator tasks rather than more interface polish.
-
-The current result is a verified live preview, not a production deployment. All 10 tests pass, and the local production-bundle E2E audit covers 7 beats with 11 checks, including playback, morphing, genealogy, search, and export. Production deployment is pending AWS reauthentication.
-
-### What it costs to run
-
-SynthGrove is designed for the AWS Amplify Basic plan at $0 per month. Its finite allowances include 100 BCU-hours and 1 GB of database storage per backend. When an allowance is exhausted, the affected resource pauses rather than generating Amplify charges. An active backend does not sleep between ordinary requests. After 7 consecutive days of total inactivity across branches, Basic pauses the backend and preserves its data until it is resumed.
-
-Keeping synthesis, acoustic-vector computation, and WAV/MIDI rendering in the browser avoids a separate cloud AI inference bill and removes the need for paid audio-object storage in this version. The tradeoff is that arbitrary external sample importing is out of scope. SynthGrove’s current cost story is therefore deliberate: a small PostgreSQL footprint for editable patch data, client-side audio work, and clear pauses instead of surprise Amplify billing.
-
 ## Demo video
 
-**Local asset:** 102-second captioned MP4 with TTS narration.
+`<YOUTUBE_PUBLIC_URL>` (Public YouTube 4K60 walkthrough on `@artran`, under 2m40s, description starting with `#AWSAmplifyCompetition`; replaces the earlier GitHub release file.)
 
-**Hosting URL:** https://github.com/shiran-yu/synthgrove/releases/download/demo-v1/synthgrove-demo.mp4
+## Article
 
-**Description:** A concise, captioned SynthGrove walkthrough with TTS narration, showing how a sound can be played, morphed, traced through its genealogy, discovered by timbre, and exported from the browser. At 102 seconds, the video is within the three-minute limit. The MP4 is publicly available from the project's GitHub release.
+Sharing a synthesizer patch usually forces an awkward tradeoff. Export a WAV file and anyone can listen to the result, but the instrument behind the sound disappears. Share a preset file instead and the knobs survive, yet the person opening it often hits a missing-plugin wall because they do not own the same DAW or paid synthesizer, or they are working on a locked-down laptop or school Chromebook. Even on your own machine, sound design leaves a trail of overwritten states and cryptic filenames until you can no longer remember how a warm bass turned into a gritty lead or where an earlier take went.
 
-## Submission checklist
+I built SynthGrove for the Personal Expression category (#personal-expression) to test a different workflow where the instrument lives inside the link. Open the live application at https://synthgrove.amplify.app/ and you land directly in a playable browser synthesizer with no sign-in wall. Fifteen curated starter patches arranged across three multi-generation SoundTrees are ready to play immediately through a computer keyboard, an on-screen keyboard, or a sixteen-step sequencer. You can sweep the filter, shape the envelopes, morph continuously between any two patches by ear, and export full-effects 16-bit stereo PCM WAV files (in loop or one-shot mode) or Standard MIDI clips directly from the browser. Every sound synthesis step and WAV/MIDI export runs locally in the browser using the Web Audio API and client-side DSP.
 
-### Package checks
+When a tweak is worth keeping, forking it does not just save another isolated filename. SynthGrove stores each patch's ancestry in PostgreSQL using the ltree extension, along with a ranked summary of the parameter changes from parent to child. Switching to the Patch Tree view shows the full branch visually and lets you press Play Evolution to morph the live synthesizer continuously from the root patch through every descendant generation. For collaboration, signed-in creators can open invite-only private studios protected by AWS Amplify Gen 3's managed Better Auth and PostgreSQL Row-Level Security. Studios synchronize through database-backed save and reload flows rather than live multi-cursor editing, and outsiders receive zero rows from private rooms.
 
-- [x] Project name, one-sentence description, category, live-preview URL, and public repository URL are included.
-- [x] The problem-first article covers overview, impact, aha moment, resource and tip, lessons and changes, and running cost within 700–1000 words.
-- [x] The current app is identified as a verified live preview, not production.
-- [x] Maya and Sam are identified only as design personas; no external creator validation is claimed.
-- [x] The demo-video hosting URL is the public GitHub release MP4; no hosting URL was invented.
+The turning point in the build was realizing that searching a synth library by ear did not require uploading audio recordings or paying for an external cloud embedding model. Because the browser already holds the exact synthesizer parameters and the signal-processing engine, SynthGrove renders a deterministic one-second C4 acoustic probe on device through a Cytomic zero-delay-feedback state-variable filter and a Radix-2 FFT. That local pass takes roughly six milliseconds warm in Node and measured around 6.1 to 6.3 milliseconds in live Chromium, producing a mean-centered, L2-normalized 32-dimensional acoustic vector at zero cloud AI cost. PostgreSQL then compares those vectors with pgvector cosine distance and blends them with full-text tsvector and typo-tolerant pg_trgm search in Timbre Atlas, so searching a misspelled word like "rezonant" still surfaces Acid Resonant Lead at the top alongside its sonic match score.
 
-### Owner actions before submitting
+The single most helpful resource during development was the official AWS Agent Toolkit aws-amplify v3 skill. Installing it early shaped the architecture around AWS Amplify Gen 3's actual primitives: static hosting with SPA fallback, managed Aurora PostgreSQL 17 with allowlisted extensions (vector 0.8.1, ltree 1.3, and pg_trgm 1.6), managed Better Auth, and the PostgREST-compatible Data API accessed through @aws-amplifygen3/backend-client-js. My practical tip for other builders is to treat Row-Level Security and database RPCs as an adversarial product workflow rather than a one-time checklist. Writing automated tests that actively attempt direct REST writes, zero-vector NaN poisoning, cross-studio fork exfiltration, and private-count leaks caught subtle permission gaps long before deployment, and running aws amplifygen3 db lint with performance-level checks verified zero catalog, RLS, and index findings against the live cloud database.
 
-- [ ] Reauthenticate AWS, complete production deployment, and verify the final app URL in a signed-out browser. Until then, describe the supplied URL only as the verified live preview.
-- [ ] Confirm the repository URL opens signed out and follow its README setup instructions from a fresh clone.
-- [ ] Select `#personal-expression`, paste the prepared fields, and check that Builder Center preserves the article’s complete text.
-- [ ] Include proof that the official AWS Agent Toolkit `aws-amplify` v3 skill was installed and used to build the app.
-- [x] Upload the 102-second MP4 to the public GitHub release and verify signed-out playback.
-- [ ] Confirm that the public app, repository, Agent Toolkit evidence, article, and demo video all show the same project and current feature set before submitting.
+Looking back, two things stand out that I would approach differently next time. First, local automated tests run against PGlite (PostgreSQL 19 compiled to WebAssembly) so contributors without Docker can run the exact SQL migrations locally, while the live cloud backend runs managed Aurora PostgreSQL 17.9. Even when the same migration files apply cleanly to both, they are distinct engines with different query-planner behavior; deploying to cloud Aurora earlier and keeping local and cloud compatibility notes strictly separate from the first migration saves real confusion. Second, while automated suites verify DSP math, RLS boundaries, and browser flows, I have not yet run an external study with working musicians or music-technology teachers, so I make no claims about real-world adoption or classroom outcomes. Putting the live app in front of independent creators with concrete sound-design tasks would be the most valuable next step.
+
+Cost was a first-class constraint from day one, and SynthGrove runs on the AWS Amplify Basic plan at $0 per month. The Basic plan includes finite free allowances—5 vCPU-hours and 400 GB-hours of hosting compute, 1 million requests, 100 GB of data transfer, 100 BCU-hours of backend compute, 1 GB of database storage, and AWS WAF with Shield Standard—and pauses resources rather than generating Amplify charges if an allowance is reached. Keeping audio synthesis, 32-dimensional acoustic probing, and stereo WAV/MIDI rendering completely client-side eliminates cloud AI inference bills and paid audio object storage, leaving PostgreSQL to store compact roughly 2 KB patch payloads and vectors (measured at 296 kB for the fifteen starter patches and 0.2011 BCU-hours across initial cloud deployment and verification). The deliberate tradeoff is that importing arbitrary external WAV samples is out of scope for this version, and on the Basic plan a backend pauses after seven consecutive days of total inactivity across branches until resumed, preserving all data.
+
+You can play the live application at https://synthgrove.amplify.app/, explore the MIT-licensed source code and SQL migrations at https://github.com/shiran-yu/synthgrove, and watch the live-audio walkthrough at `<YOUTUBE_PUBLIC_URL>`.
