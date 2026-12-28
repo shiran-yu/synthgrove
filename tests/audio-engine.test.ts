@@ -3,6 +3,8 @@ import {
   computeAcousticFingerprint,
   computeParamDiff,
   cosineSimilarity,
+  decodeTweaksFromUrlParam,
+  encodeTweaksToUrlParam,
   morphPatchParams,
 } from '../src/audio/fingerprint'
 import { SEED_PATCHES } from '../src/audio/presets'
@@ -105,5 +107,39 @@ describe('SynthGrove DSP & Acoustic Fingerprinter', () => {
     expect(String.fromCharCode(...midi.slice(0, 4))).toBe('MThd')
     expect(String.fromCharCode(...midi.slice(14, 18))).toBe('MTrk')
     expect(midi.byteLength).toBeGreaterThan(40)
+  })
+
+  it('tracks detune, osc2 mix, delay time, swing & step edits in diffs and preserves unsaved tweaks in Share URLs', () => {
+    const base = SEED_PATCHES[0].params
+    const tweaked = {
+      ...base,
+      osc1Detune: base.osc1Detune + 14,
+      osc2Level: Math.max(0, Math.min(1, base.osc2Level - 0.3)),
+      delayTime: Number((base.delayTime + 0.12).toFixed(3)),
+      swing: Number((base.swing + 0.18).toFixed(2)),
+      steps: base.steps.map((s, i) => (i === 0 ? { ...s, active: !s.active, note: s.note + 5 } : s)),
+    }
+
+    const diff = computeParamDiff(base, tweaked)
+    const keys = new Set(diff.entries.map((e) => e.key))
+    expect(keys.has('osc1Detune')).toBe(true)
+    expect(keys.has('osc2Level')).toBe(true)
+    expect(keys.has('delayTime')).toBe(true)
+    expect(keys.has('swing')).toBe(true)
+    expect(keys.has('steps')).toBe(true)
+
+    expect(encodeTweaksToUrlParam(base, base)).toBeNull()
+    const encoded = encodeTweaksToUrlParam(base, tweaked)
+    expect(encoded).toBeTruthy()
+    const restored = decodeTweaksFromUrlParam(base, encoded)
+    expect(restored).not.toBeNull()
+    expect(restored!.osc1Detune).toBe(tweaked.osc1Detune)
+    expect(restored!.osc2Level).toBeCloseTo(tweaked.osc2Level, 3)
+    expect(restored!.delayTime).toBeCloseTo(tweaked.delayTime, 3)
+    expect(restored!.swing).toBeCloseTo(tweaked.swing, 2)
+    expect(restored!.steps[0].active).toBe(tweaked.steps[0].active)
+    expect(restored!.steps[0].note).toBe(tweaked.steps[0].note)
+
+    expect(decodeTweaksFromUrlParam(base, 'not-valid-base64!!!')).toBeNull()
   })
 })

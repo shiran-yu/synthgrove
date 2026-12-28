@@ -692,10 +692,13 @@ const DIFF_META: Record<string, DiffMeta> = {
   reverbMix: { label: 'Reverb', short: 'Reverb', pct: true, scale: 0.25, priority: 1.3 },
   drive: { label: 'Drive', short: 'Drive', pct: true, scale: 0.25, priority: 1.25 },
   osc1Wave: { label: 'Osc 1 Wave', short: 'Osc1', scale: 1, priority: 1.25 },
+  osc1Detune: { label: 'Osc 1 Detune', short: 'Detune', unit: 'ct', scale: 18, priority: 0.95 },
   osc2Wave: { label: 'Osc 2 Wave', short: 'Osc2', scale: 1, priority: 1.15 },
+  osc2Level: { label: 'Osc 2 Mix', short: 'Osc2Mix', pct: true, scale: 0.3, priority: 1.05 },
   osc2Semi: { label: 'Osc 2 Pitch', short: 'Pitch', unit: 'st', scale: 7, priority: 1.15 },
   chorusDepth: { label: 'Chorus', short: 'Chorus', pct: true, scale: 0.3, priority: 1.15 },
   delayMix: { label: 'Delay', short: 'Delay', pct: true, scale: 0.25, priority: 1.15 },
+  delayTime: { label: 'Delay Time', short: 'DlyTime', unit: 's', scale: 0.25, priority: 0.8 },
   ampRelease: { label: 'Release', short: 'Release', unit: 's', scale: 0.9, priority: 1.1 },
   subLevel: { label: 'Sub', short: 'Sub', pct: true, scale: 0.3, priority: 1.05 },
   filterEnvAmount: { label: 'Filter Env', short: 'FltEnv', unit: 'Hz', scale: 1800, priority: 1.05 },
@@ -708,6 +711,7 @@ const DIFF_META: Record<string, DiffMeta> = {
   noiseLevel: { label: 'Noise', short: 'Noise', pct: true, scale: 0.15, priority: 0.9 },
   reverbDecay: { label: 'Reverb Tail', short: 'Tail', unit: 's', scale: 1.5, priority: 0.85 },
   bpm: { label: 'Tempo', short: 'BPM', unit: 'BPM', scale: 30, priority: 0.55 },
+  swing: { label: 'Swing', short: 'Swing', pct: true, scale: 0.25, priority: 0.5 },
 }
 
 export function formatDiffDelta(key: string, from: string | number, to: string | number): {
@@ -724,7 +728,7 @@ export function formatDiffDelta(key: string, from: string | number, to: string |
       formatted = `${sign}${Math.round(diff * 100)}%`
     } else if (meta.unit === 'Hz' && Math.abs(diff) >= 1000) {
       formatted = `${sign}${(diff / 1000).toFixed(1)} kHz`
-    } else if (meta.unit === 'Hz' || meta.unit === 'BPM' || meta.unit === 'st') {
+    } else if (meta.unit === 'Hz' || meta.unit === 'BPM' || meta.unit === 'st' || meta.unit === 'ct') {
       formatted = `${sign}${Math.round(diff)} ${meta.unit}`
     } else if (meta.unit === 'Q') {
       formatted = `${sign}${diff.toFixed(1)} Q`
@@ -780,7 +784,7 @@ export function computeParamDiff(
           ? 35
           : key === 'fmIndex'
             ? 8
-            : key === 'bpm'
+            : key === 'bpm' || key === 'osc1Detune'
               ? 1
               : 0.03
       if (Math.abs(diff) >= threshold) {
@@ -811,6 +815,134 @@ export function computeParamDiff(
     }
   }
 
+  // Detect 16-step sequencer edits so pattern changes mark dirty and record in diffs
+  const changedSteps = parent.steps.reduce((acc, s, i) => {
+    const c = child.steps[i]
+    if (!c) return acc
+    return s.active !== c.active || s.note !== c.note || s.accent !== c.accent ? acc + 1 : acc
+  }, 0)
+  if (changedSteps > 0) {
+    const fromCount = parent.steps.filter((s) => s.active).length
+    const toCount = child.steps.filter((s) => s.active).length
+    const fromTag = `${fromCount}/16`
+    const toTag = `${toCount}/16 (${changedSteps} Δ)`
+    json.steps = { from: fromTag, to: toTag }
+    entries.push({
+      key: 'steps',
+      label: 'Pattern',
+      from: fromTag,
+      to: toTag,
+      deltaText: `${changedSteps} step${changedSteps === 1 ? '' : 's'}`,
+      impact: 0.72,
+    })
+  }
+
   entries.sort((x, y) => y.impact - x.impact)
   return { json, entries }
+}
+
+function toBase64Url(input: string): string {
+  const bytes = new TextEncoder().encode(input)
+  let bin = ''
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+
+function fromBase64Url(encoded: string): string {
+  const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4)
+  const bin = atob(padded)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new TextDecoder().decode(bytes)
+}
+
+/**
+ * Encode only changed synth parameters relative to a base patch into a compact URL-safe token
+ * so zero-login Share URL links preserve unsaved knob & sequencer edits.
+ */
+export function encodeTweaksToUrlParam(
+  base: SynthPatchParams,
+  current: SynthPatchParams
+): string | null {
+  const delta: Record<string, unknown> = {}
+  for (const key of Object.keys(base) as Array<keyof SynthPatchParams>) {
+    if (key === 'steps') {
+      const same =
+        base.steps.length === current.steps.length &&
+        base.steps.every(
+          (s, i) =>
+            s.active === current.steps[i].active &&
+            s.note === current.steps[i].note &&
+            s.accent === current.steps[i].accent &&
+            Math.abs(s.velocity - current.steps[i].velocity) < 0.01
+        )
+      if (!same) {
+        delta.steps = current.steps.map((s) => [
+          s.active ? 1 : 0,
+          s.note,
+          s.accent ? 1 : 0,
+          Number(s.velocity.toFixed(2)),
+        ])
+      }
+      continue
+    }
+    const a = base[key]
+    const b = current[key]
+    if (typeof a === 'number' && typeof b === 'number') {
+      if (Math.abs(a - b) > 0.0005) delta[key] = Number(b.toFixed(4))
+    } else if (a !== b) {
+      delta[key] = b
+    }
+  }
+  if (Object.keys(delta).length === 0) return null
+  return toBase64Url(JSON.stringify(delta))
+}
+
+const VALID_WAVES = new Set(['sawtooth', 'square', 'triangle', 'sine'])
+const VALID_FILTERS = new Set(['lowpass', 'bandpass', 'highpass'])
+const VALID_LFO = new Set(['cutoff', 'pitch', 'fm'])
+
+export function decodeTweaksFromUrlParam(
+  base: SynthPatchParams,
+  encoded: string | null
+): SynthPatchParams | null {
+  if (!encoded || encoded.length > 4096) return null
+  try {
+    const parsed = JSON.parse(fromBase64Url(encoded)) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const next: SynthPatchParams = {
+      ...base,
+      steps: base.steps.map((s) => ({ ...s })),
+    }
+    for (const [key, val] of Object.entries(parsed)) {
+      if (key === 'steps') {
+        if (!Array.isArray(val) || val.length !== 16) continue
+        next.steps = val.map((item, idx) => {
+          if (!Array.isArray(item) || item.length < 4) return next.steps[idx]
+          const note = Number(item[1])
+          const velocity = Number(item[3])
+          return {
+            active: Boolean(item[0]),
+            note: Number.isFinite(note) ? Math.max(24, Math.min(96, Math.round(note))) : next.steps[idx].note,
+            accent: Boolean(item[2]),
+            velocity: Number.isFinite(velocity) ? Math.max(0.05, Math.min(1, velocity)) : next.steps[idx].velocity,
+          }
+        })
+        continue
+      }
+      if (!(key in base)) continue
+      const orig = base[key as keyof SynthPatchParams]
+      if (typeof orig === 'number' && typeof val === 'number' && Number.isFinite(val)) {
+        ;(next as unknown as Record<string, unknown>)[key] = val
+      } else if (typeof orig === 'string' && typeof val === 'string') {
+        if ((key === 'osc1Wave' || key === 'osc2Wave') && !VALID_WAVES.has(val)) continue
+        if (key === 'filterType' && !VALID_FILTERS.has(val)) continue
+        if (key === 'lfoTarget' && !VALID_LFO.has(val)) continue
+        ;(next as unknown as Record<string, unknown>)[key] = val
+      }
+    }
+    return next
+  } catch {
+    return null
+  }
 }

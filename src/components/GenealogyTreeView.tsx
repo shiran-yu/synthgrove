@@ -167,9 +167,8 @@ export function GenealogyTreeView({
               Every sound carries its full evolutionary tree
             </h2>
             <p className="text-xs text-[#b5a898] mt-1 max-w-2xl">
-              Powered by PostgreSQL <code className="font-mono-tech text-[#f0a84b]">ltree</code>{' '}
-              lineage paths with leakproof B-tree <code className="font-mono-tech text-[#58d68d]">root_id</code>{' '}
-              lookup under RLS. Inspect perceptually ranked knob deltas, morph any two generations,
+              Every fork grows a living PostgreSQL <code className="font-mono-tech text-[#f0a84b]">ltree</code>{' '}
+              branch. Inspect perceptually ranked knob deltas, morph any two generations,
               or play a continuous evolution sweep from root to leaf.
             </p>
           </div>

@@ -268,7 +268,7 @@ export function AuthModal({ open, onClose, onSignIn, onSignUp }: AuthModalProps)
 
         <div className="pt-2 border-t border-white/8 flex items-center justify-between gap-2">
           <span className="text-[11px] text-[#9a8d7e]">
-            Evaluating as a judge? Auto-fill throwaway test credentials:
+            Want to try forking quickly? Auto-fill a disposable demo account:
           </span>
           <button
             type="button"

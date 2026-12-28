@@ -13,6 +13,7 @@ export function midiToNoteName(midi: number): string {
 interface ActiveVoice {
   note: number
   stopAt: (when: number) => void
+  updateFilter?: (cutoff: number, q: number, filterType: BiquadFilterType, when: number) => void
 }
 
 /**
@@ -101,6 +102,7 @@ export class SynthEngine {
   private ctx: AudioContext | null = null
   private params: SynthPatchParams
   private voices = new Map<number, ActiveVoice>()
+  private scheduledVoices = new Set<ActiveVoice>()
   private noiseBuffer: AudioBuffer | null = null
 
   // Persistent FX bus nodes
@@ -212,6 +214,15 @@ export class SynthEngine {
     this.params = next
     if (this.ctx) {
       this.applyFxParams()
+      const now = this.ctx.currentTime
+      const cutoff = Math.max(60, Math.min(18000, next.filterCutoff))
+      const q = Math.max(0.5, next.filterResonance)
+      for (const v of this.voices.values()) {
+        v.updateFilter?.(cutoff, q, next.filterType, now)
+      }
+      for (const v of this.scheduledVoices) {
+        v.updateFilter?.(cutoff, q, next.filterType, now)
+      }
     }
   }
 
@@ -432,23 +443,40 @@ export class SynthEngine {
 
     let stopped = false
     const stopAt = (when: number) => {
-      if (stopped || fixedGateSec !== undefined) return
+      if (stopped) return
       stopped = true
       const stopTime = Math.max(startTime + 0.005, when)
       const level = analyticalEnvelopeAt(stopTime - startTime, atkA, decA, peakGain, susGain)
+      const fadeOut = fixedGateSec !== undefined ? Math.min(0.06, relA) : relA
       try {
         voiceOut.gain.cancelScheduledValues(stopTime)
         voiceOut.gain.setValueAtTime(level, stopTime)
-        voiceOut.gain.exponentialRampToValueAtTime(0.0001, stopTime + relA)
+        voiceOut.gain.exponentialRampToValueAtTime(0.0001, stopTime + fadeOut)
         for (const node of nodesToStop) {
-          node.stop(stopTime + relA + 0.05)
+          node.stop(stopTime + fadeOut + 0.04)
         }
       } catch {
         // Ignore already-stopped nodes
       }
     }
 
-    return { note: midi, stopAt }
+    const updateFilter = (
+      cutoff: number,
+      q: number,
+      filterType: BiquadFilterType,
+      when: number
+    ) => {
+      if (stopped) return
+      try {
+        if (filter.type !== filterType) filter.type = filterType
+        filter.frequency.setTargetAtTime(cutoff, when, 0.025)
+        filter.Q.setTargetAtTime(q, when, 0.025)
+      } catch {
+        // Ignore disposed filter
+      }
+    }
+
+    return { note: midi, stopAt, updateFilter }
   }
 
   public noteOn(midi: number, velocity = 0.85, startTime?: number): void {
@@ -478,7 +506,12 @@ export class SynthEngine {
     const t0 = startTime ?? ctx.currentTime
     // Give long-attack pads enough gate to bloom audibly during sequencer & chord playback
     const effectiveGate = Math.max(durationSec, Math.min(1.6, this.params.ampAttack * 1.15))
-    this.spawnVoice(ctx, this.voiceSum, this.params, midi, velocity, t0, effectiveGate)
+    const voice = this.spawnVoice(ctx, this.voiceSum, this.params, midi, velocity, t0, effectiveGate)
+    this.scheduledVoices.add(voice)
+    const cleanupMs = Math.ceil((Math.max(0, t0 - ctx.currentTime) + effectiveGate + this.params.ampRelease + 0.2) * 1000)
+    window.setTimeout(() => {
+      this.scheduledVoices.delete(voice)
+    }, cleanupMs)
   }
 
   public auditionChord(): void {
@@ -494,8 +527,8 @@ export class SynthEngine {
 
   /**
    * Isolated one-shot audition for neighbor/tree/atlas cards: plays a clean preview
-   * chord through an isolated dry+drive path WITHOUT mutating this.params or
-   * clobbering an active playing sequencer's FX bus / ConvolverNode.
+   * chord through an isolated FX-matched bus (drive + delay + reverb) WITHOUT mutating
+   * this.params or clobbering an active playing sequencer's FX bus, then disconnects cleanly.
    */
   public auditionSnapshot(snapshot: SynthPatchParams): void {
     const ctx = this.ensureContext()
@@ -505,7 +538,50 @@ export class SynthEngine {
     previewGain.gain.value = snapshot.masterGain * 0.5
     const previewDrive = ctx.createWaveShaper()
     previewDrive.curve = createDriveCurve(snapshot.drive)
-    previewDrive.connect(previewGain)
+
+    const dry = ctx.createGain()
+    dry.gain.value = 1 - snapshot.reverbMix * 0.25
+    previewDrive.connect(dry)
+    dry.connect(previewGain)
+
+    const nodesToDisconnect: AudioNode[] = [previewDrive, dry, previewGain]
+
+    if (snapshot.delayMix > 0.03) {
+      const dL = ctx.createDelay(1.5)
+      const dR = ctx.createDelay(1.5)
+      const fbL = ctx.createGain()
+      const fbR = ctx.createGain()
+      const dWet = ctx.createGain()
+      const merger = ctx.createChannelMerger(2)
+      dL.delayTime.value = Math.max(0.03, snapshot.delayTime)
+      dR.delayTime.value = Math.max(0.04, snapshot.delayTime * 1.18)
+      const fb = Math.min(0.68, Math.max(0, snapshot.delayFeedback))
+      fbL.gain.value = fb
+      fbR.gain.value = fb * 0.92
+      dWet.gain.value = snapshot.delayMix * 0.72
+      previewDrive.connect(dL)
+      dL.connect(fbL)
+      fbL.connect(dR)
+      dR.connect(fbR)
+      fbR.connect(dL)
+      dL.connect(merger, 0, 0)
+      dR.connect(merger, 0, 1)
+      merger.connect(dWet)
+      dWet.connect(previewGain)
+      nodesToDisconnect.push(dL, dR, fbL, fbR, dWet, merger)
+    }
+
+    if (snapshot.reverbMix > 0.03) {
+      const rev = ctx.createConvolver()
+      rev.buffer = createImpulseResponse(ctx, Math.min(2.6, snapshot.reverbDecay))
+      const revWet = ctx.createGain()
+      revWet.gain.value = snapshot.reverbMix * 0.8
+      previewDrive.connect(rev)
+      rev.connect(revWet)
+      revWet.connect(previewGain)
+      nodesToDisconnect.push(rev, revWet)
+    }
+
     previewGain.connect(this.limiter)
 
     const root = snapshot.steps.find((s) => s.active)?.note ?? 60
@@ -513,6 +589,17 @@ export class SynthEngine {
     this.spawnVoice(ctx, previewDrive, snapshot, root, 0.85, now, gate)
     this.spawnVoice(ctx, previewDrive, snapshot, root + 7, 0.66, now + 0.05, gate * 0.9)
     this.spawnVoice(ctx, previewDrive, snapshot, root + 12, 0.55, now + 0.1, gate * 0.85)
+
+    const tailSec = gate + Math.min(2.8, snapshot.ampRelease) + Math.min(2.8, snapshot.reverbDecay) + 0.6
+    window.setTimeout(() => {
+      for (const n of nodesToDisconnect) {
+        try {
+          n.disconnect()
+        } catch {
+          // Ignore already-disconnected nodes
+        }
+      }
+    }, Math.ceil(tailSec * 1000))
   }
 
   public startSequencer(onStep: (step: number) => void): void {
@@ -581,6 +668,10 @@ export class SynthEngine {
       v.stopAt(now)
     }
     this.voices.clear()
+    for (const v of this.scheduledVoices) {
+      v.stopAt(now)
+    }
+    this.scheduledVoices.clear()
   }
 
   public dispose(): void {

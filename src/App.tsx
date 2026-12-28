@@ -44,6 +44,8 @@ import type {
 import {
   computeAcousticFingerprint,
   computeParamDiff,
+  decodeTweaksFromUrlParam,
+  encodeTweaksToUrlParam,
   morphPatchParams,
 } from './audio/fingerprint'
 import { SEED_PATCHES } from './audio/presets'
@@ -134,11 +136,15 @@ export function App() {
   // Audio playback & Play Lineage Evolution state
   const engineRef = useRef<SynthEngine | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
+  const [liveScopeHold, setLiveScopeHold] = useState(false)
+  const scopeHoldTimerRef = useRef<number | null>(null)
+  const heldNoteCountRef = useRef(0)
   const [activeStep, setActiveStep] = useState(0)
   const [isEvolving, setIsEvolving] = useState(false)
   const [evolvingPatchId, setEvolvingPatchId] = useState<string | null>(null)
   const [evolutionStepLabel, setEvolutionStepLabel] = useState<string | null>(null)
   const evolutionTimerRef = useRef<number | null>(null)
+  const effectiveParamsRef = useRef<SynthPatchParams>(SEED_PATCHES[0].params)
 
   // UI chrome state
   const [authModalOpen, setAuthModalOpen] = useState(false)
@@ -180,7 +186,21 @@ export function App() {
     return () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
       if (evolutionTimerRef.current !== null) window.clearInterval(evolutionTimerRef.current)
+      if (scopeHoldTimerRef.current !== null) window.clearTimeout(scopeHoldTimerRef.current)
     }
+  }, [])
+
+  const pulseLiveScope = useCallback((holdMs: number) => {
+    setLiveScopeHold(true)
+    if (scopeHoldTimerRef.current !== null) {
+      window.clearTimeout(scopeHoldTimerRef.current)
+    }
+    scopeHoldTimerRef.current = window.setTimeout(() => {
+      if (heldNoteCountRef.current <= 0) {
+        setLiveScopeHold(false)
+      }
+      scopeHoldTimerRef.current = null
+    }, holdMs)
   }, [])
 
   const recordTelemetry = useCallback((rpcName: string, durationMs: number) => {
@@ -191,10 +211,14 @@ export function App() {
     }))
   }, [])
 
-  const stopEvolution = useCallback(() => {
+  const stopEvolution = useCallback((restoreParams = true) => {
+    const wasEvolving = evolutionTimerRef.current !== null
     if (evolutionTimerRef.current !== null) {
       window.clearInterval(evolutionTimerRef.current)
       evolutionTimerRef.current = null
+    }
+    if (wasEvolving && restoreParams) {
+      engineRef.current?.updateParams(effectiveParamsRef.current)
     }
     setIsEvolving(false)
     setEvolvingPatchId(null)
@@ -245,6 +269,7 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    effectiveParamsRef.current = effectiveParams
     engineRef.current?.updateParams(effectiveParams)
   }, [effectiveParams])
 
@@ -258,7 +283,9 @@ export function App() {
         setPatches(patchRes.data)
         setSummary(sumRes.data)
 
-        const urlSlug = new URLSearchParams(window.location.search).get('patch')
+        const searchParams = new URLSearchParams(window.location.search)
+        const urlSlug = searchParams.get('patch')
+        const urlTweaks = searchParams.get('tweaks')
         const target =
           (preferPatchId && patchRes.data.find((p) => p.id === preferPatchId)) ||
           (urlSlug && patchRes.data.find((p) => p.slug === urlSlug)) ||
@@ -269,11 +296,13 @@ export function App() {
         if (target) {
           setActivePatchId(target.id)
           if (syncParams || (!preferPatchId && urlSlug && target.slug === urlSlug)) {
+            const restored = !syncParams ? decodeTweaksFromUrlParam(target.params, urlTweaks) : null
             setBaseParams(target.params)
-            setParams(target.params)
+            setParams(restored ?? target.params)
             setMorphMix(0)
             const url = new URL(window.location.href)
             url.searchParams.set('patch', target.slug)
+            if (!restored) url.searchParams.delete('tweaks')
             window.history.replaceState({}, '', url.toString())
           }
           const treeRes = await fetchPatchTree(target.id)
@@ -365,6 +394,7 @@ export function App() {
 
       const url = new URL(window.location.href)
       url.searchParams.set('patch', patch.slug)
+      url.searchParams.delete('tweaks')
       window.history.replaceState({}, '', url.toString())
 
       try {
@@ -379,10 +409,14 @@ export function App() {
   )
 
   // Isolated one-shot audition — never mutates live SynthRack params or FX convolver
-  const handleAuditionPatch = useCallback((patch: PatchRecord) => {
-    engineRef.current?.auditionSnapshot(patch.params)
-    void recordPatchPlayRpc(patch.id)
-  }, [])
+  const handleAuditionPatch = useCallback(
+    (patch: PatchRecord) => {
+      engineRef.current?.auditionSnapshot(patch.params)
+      pulseLiveScope(Math.ceil((patch.params.ampAttack + patch.params.ampRelease + 1.4) * 1000))
+      void recordPatchPlayRpc(patch.id)
+    },
+    [pulseLiveScope]
+  )
 
   const handleTogglePlay = useCallback(() => {
     const engine = engineRef.current
@@ -438,7 +472,7 @@ export function App() {
           setMorphTarget(null)
           setMorphMix(0)
           engineRef.current?.updateParams(finalNode.params)
-          stopEvolution()
+          stopEvolution(false)
           notify(
             `Lineage evolution complete: arrived at "${finalNode.title}" (G${finalNode.generation})`
           )
@@ -495,6 +529,7 @@ export function App() {
   const handleAuditionActive = () => {
     engineRef.current?.updateParams(effectiveParams)
     engineRef.current?.auditionChord()
+    pulseLiveScope(Math.ceil((effectiveParams.ampAttack + effectiveParams.ampRelease + 1.6) * 1000))
     if (activePatch) void recordPatchPlayRpc(activePatch.id)
   }
 
@@ -704,13 +739,24 @@ export function App() {
   }
 
   const handleCopyShareLink = async () => {
+    const url = new URL(window.location.href)
+    if (activePatch) url.searchParams.set('patch', activePatch.slug)
+    const encoded = isDirty ? encodeTweaksToUrlParam(baseParams, effectiveParams) : null
+    if (encoded) url.searchParams.set('tweaks', encoded)
+    else url.searchParams.delete('tweaks')
+    const shareHref = url.toString()
+    window.history.replaceState({}, '', shareHref)
     try {
-      await navigator.clipboard.writeText(window.location.href)
+      await navigator.clipboard.writeText(shareHref)
       setCopiedShare(true)
-      notify('Copied direct patch URL to clipboard!')
+      notify(
+        encoded
+          ? 'Copied editable patch URL with your live tweaks!'
+          : 'Copied direct patch URL to clipboard!'
+      )
       window.setTimeout(() => setCopiedShare(false), 1800)
     } catch {
-      notify(`Share URL: ${window.location.href}`)
+      notify(`Share URL: ${shareHref}`)
     }
   }
 
@@ -863,7 +909,7 @@ export function App() {
             >
               <Cpu className="w-3.5 h-3.5" />
               <span>Gen 3</span>
-              {telemetry.lastRpcMs !== null && (
+              {telemetry.lastRpcMs !== null && telemetry.lastRpcMs < 1500 && (
                 <span className="hidden lg:inline text-[10px] text-[#58d68d]/85 tabular-nums">
                   {telemetry.lastRpcMs}ms
                 </span>
@@ -1165,7 +1211,7 @@ export function App() {
                 <div className="md:col-span-8 flex flex-col gap-3">
                   <Oscilloscope
                     analyser={engineRef.current?.getAnalyser() ?? null}
-                    isPlaying={isPlaying}
+                    isPlaying={isPlaying || liveScopeHold}
                     previewWave={fingerprint.previewWave}
                     previewSpectrum={fingerprint.previewSpectrum}
                     spectralCentroidHz={fingerprint.spectralCentroidHz}
@@ -1210,8 +1256,16 @@ export function App() {
                   if (morphMix > 0.01) setMorphMix(0)
                   setParams(next)
                 }}
-                onNoteOn={(midi) => engineRef.current?.noteOn(midi, 0.88)}
-                onNoteOff={(midi) => engineRef.current?.noteOff(midi)}
+                onNoteOn={(midi) => {
+                  heldNoteCountRef.current += 1
+                  engineRef.current?.noteOn(midi, 0.88)
+                  pulseLiveScope(Math.ceil((effectiveParams.ampRelease + 2.2) * 1000))
+                }}
+                onNoteOff={(midi) => {
+                  heldNoteCountRef.current = Math.max(0, heldNoteCountRef.current - 1)
+                  engineRef.current?.noteOff(midi)
+                  pulseLiveScope(Math.ceil((effectiveParams.ampRelease + 0.8) * 1000))
+                }}
                 activeStep={activeStep}
                 isPlaying={isPlaying}
                 keyboardDisabled={anyDialogOpen}
