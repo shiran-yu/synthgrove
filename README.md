@@ -116,7 +116,8 @@ aws amplifygen3 db lint --env preview --schema public,private --level performanc
 # 1. TypeScript strict check + production Vite build
 npm run build
 
-# 2. Unit tests (DSP physics, centered 32-D vectors, warm timing, morphing, WAV/MIDI)
+# 2. Unit tests (DSP physics, centered 32-D vectors, warm timing, morphing, WAV/MIDI, bounds-clamped Share URLs)
+#    + 150-patch OOD acoustic retrieval (98.67% Recall@1, 0.9933 MRR) & 215-row PGlite storage/HNSW scaling (832 kB total, ~3.96 KB/patch)
 #    + PGlite PostgreSQL migration, pgvector, ltree, pg_trgm, multi-user RLS & adversarial exploit regressions
 #    + Real @aws-amplifygen3/backend-client-js E2E test suite
 npm test
@@ -125,7 +126,7 @@ npm test
 AMPLIFY_BACKEND_URL=<url> AMPLIFY_BACKEND_PUBLISHABLE_KEY=<key> \
   CHECK_LOGIN_PASSWORD="<throwaway-password>" npm run check:login
 
-# 4. Headless Chromium 7-beat (11-check) production-bundle E2E & visual audit
+# 4. Headless Chromium 7-beat (12-check) production-bundle E2E & visual audit
 npx playwright install chromium
 node scripts/e2e-audit.mjs
 
