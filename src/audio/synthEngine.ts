@@ -469,7 +469,9 @@ export class SynthEngine {
       if (stopped) return
       try {
         if (filter.type !== filterType) filter.type = filterType
+        filter.frequency.cancelScheduledValues(when)
         filter.frequency.setTargetAtTime(cutoff, when, 0.025)
+        filter.Q.cancelScheduledValues(when)
         filter.Q.setTargetAtTime(q, when, 0.025)
       } catch {
         // Ignore disposed filter

@@ -68,7 +68,11 @@ try {
   console.log(`[audit] Preview server ready at ${appUrl}`)
 
   // 3. Launch Chromium
-  browser = await chromium.launch({ headless: true })
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROME_PATH || undefined,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required'],
+  })
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     acceptDownloads: true,
@@ -127,6 +131,21 @@ try {
     throw new Error('Focused piano key remained held after Enter release.')
   }
   console.log('[audit] Beat 1c passed: focused piano key plays on Enter and releases on keyup.')
+
+  // --- BEAT 1d: Live Oscilloscope on Chord + Zero-Login Tweak-Preserving Share URL ---
+  await page.getByRole('button', { name: 'Chord' }).click()
+  await page.waitForSelector('text=Live Scope · Audio Out', { timeout: 3000 })
+  await page.getByRole('button', { name: 'Share URL' }).click()
+  await page.waitForTimeout(200)
+  const sharedUrl = page.url()
+  if (!sharedUrl.includes('tweaks=')) {
+    throw new Error(`Share URL did not encode unsaved Morph/tweak state: ${sharedUrl}`)
+  }
+  const verifyPage = await context.newPage()
+  await verifyPage.goto(sharedUrl, { waitUntil: 'networkidle' })
+  await verifyPage.waitForSelector('text=UNSAVED TWEAKS', { timeout: 10000 })
+  await verifyPage.close()
+  console.log('[audit] Beat 1d passed: Chord activates Live Scope and Share URL preserves unsaved tweaks across fresh tab.')
 
   // --- BEAT 1b: True Stereo WAV Export (Loop & 1-Shot) in Chromium OfflineAudioContext ---
   await page.locator('aside button:has-text("Midnight Horizon Pad")').first().click()
@@ -289,7 +308,7 @@ try {
     )
   }
 
-  console.log('\n[audit] ALL 7 GOLDEN-PATH E2E BEATS (11 CHECKS) PASSED WITH ZERO ERRORS!')
+  console.log('\n[audit] ALL 7 GOLDEN-PATH E2E BEATS (12 CHECKS) PASSED WITH ZERO ERRORS!')
   console.log(`[audit] Screenshots saved to ${SHOT_DIR}`)
 } finally {
   await browser?.close()
