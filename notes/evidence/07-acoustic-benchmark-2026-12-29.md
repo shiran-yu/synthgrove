@@ -2,7 +2,7 @@
 
 - **Captured (UTC):** 2026-12-29T13:44Z
 - **Command:** `npm test` (`tests/acoustic-benchmark.test.ts`, 4 test files / 14 tests passing in `4.10 s`)
-- **Vector composition (disclosed explicitly):** Each 32-D mean-centered, L2-normalized `pgvector(32)` embedding combines **26 rendered-audio features** (12 Bark spectral bands, 4 temporal envelope bands, spectral centroid/spread/rolloff/flatness/ZCR/flux, harmonicity, and low/mid/air band energy) plus **6 normalized DSP-control cues** (`fmCrystallinity`, `filterResoCue`, `attackSnappiness`, `sustainTail`, `motionDepth`, `gritCue`).
+- **Vector composition (disclosed explicitly):** Each 32-D mean-centered, L2-normalized `pgvector(32)` embedding combines **26 rendered-audio features** (12 quasi-log spectral bands, 4 temporal envelope bands, spectral centroid/rolloff/flatness/flux, crest factor, ZCR, stereo width, and low/mid/air band energy) plus **6 normalized DSP-control cues** (`fmCrystallinity`, `filterResoCue`, `attackSnappiness`, `sustainTail`, `motionDepth`, `gritCue`).
 - **Purpose:** Measure perturbation stability across 150 unseen knob variants vs a naive raw-parameter cosine baseline, test cross-recipe acoustic equivalence (where discrete waveforms/FM/filter modes diverge while rendered timbre matches), and measure real PostgreSQL heap + index relation size and `pgvector` HNSW neighbor retrieval at 215 rows (PGlite PG19 WASM mirror executing exact `migrations/*.sql`).
 
 ## 1. 150-Patch Perturbation-Stability Retrieval, Raw-Parameter Baseline & Cross-Recipe Equivalence
