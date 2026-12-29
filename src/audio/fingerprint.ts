@@ -902,6 +902,40 @@ const VALID_WAVES = new Set(['sawtooth', 'square', 'triangle', 'sine'])
 const VALID_FILTERS = new Set(['lowpass', 'bandpass', 'highpass'])
 const VALID_LFO = new Set(['cutoff', 'pitch', 'fm'])
 
+const PARAM_BOUNDS: Record<string, [number, number]> = {
+  osc1Detune: [-100, 100],
+  osc1Level: [0, 1],
+  osc2Semi: [-24, 24],
+  osc2Detune: [-100, 100],
+  osc2Level: [0, 1],
+  subLevel: [0, 1],
+  noiseLevel: [0, 1],
+  fmIndex: [0, 1200],
+  fmRatio: [0.25, 12],
+  filterCutoff: [60, 18000],
+  filterResonance: [0.5, 18],
+  filterEnvAmount: [-8000, 8000],
+  ampAttack: [0.004, 4],
+  ampDecay: [0.02, 4],
+  ampSustain: [0, 1],
+  ampRelease: [0.03, 6],
+  fltAttack: [0.004, 4],
+  fltDecay: [0.02, 4],
+  fltSustain: [0, 1],
+  lfoRate: [0.05, 25],
+  lfoDepth: [0, 1],
+  drive: [0, 1],
+  chorusDepth: [0, 1],
+  delayTime: [0.03, 1.2],
+  delayFeedback: [0, 0.75],
+  delayMix: [0, 1],
+  reverbDecay: [0.3, 5.5],
+  reverbMix: [0, 1],
+  masterGain: [0.05, 1],
+  bpm: [50, 220],
+  swing: [0, 0.5],
+}
+
 export function decodeTweaksFromUrlParam(
   base: SynthPatchParams,
   encoded: string | null
@@ -933,7 +967,10 @@ export function decodeTweaksFromUrlParam(
       if (!(key in base)) continue
       const orig = base[key as keyof SynthPatchParams]
       if (typeof orig === 'number' && typeof val === 'number' && Number.isFinite(val)) {
-        ;(next as unknown as Record<string, unknown>)[key] = val
+        const bounds = PARAM_BOUNDS[key]
+        const clamped = bounds ? Math.max(bounds[0], Math.min(bounds[1], val)) : val
+        ;(next as unknown as Record<string, unknown>)[key] =
+          key === 'bpm' || key === 'osc2Semi' ? Math.round(clamped) : clamped
       } else if (typeof orig === 'string' && typeof val === 'string') {
         if ((key === 'osc1Wave' || key === 'osc2Wave') && !VALID_WAVES.has(val)) continue
         if (key === 'filterType' && !VALID_FILTERS.has(val)) continue

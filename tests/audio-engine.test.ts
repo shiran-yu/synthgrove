@@ -141,5 +141,20 @@ describe('SynthGrove DSP & Acoustic Fingerprinter', () => {
     expect(restored!.steps[0].note).toBe(tweaked.steps[0].note)
 
     expect(decodeTweaksFromUrlParam(base, 'not-valid-base64!!!')).toBeNull()
+
+    // Adversarial out-of-range ?tweaks= payload must be safely clamped (DoS/clipping guard)
+    const malicious = Buffer.from(
+      JSON.stringify({ bpm: 999999, masterGain: 99, reverbDecay: 999, filterCutoff: -500 })
+    )
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '')
+    const safe = decodeTweaksFromUrlParam(base, malicious)
+    expect(safe).not.toBeNull()
+    expect(safe!.bpm).toBe(220)
+    expect(safe!.masterGain).toBe(1)
+    expect(safe!.reverbDecay).toBe(5.5)
+    expect(safe!.filterCutoff).toBe(60)
   })
 })
