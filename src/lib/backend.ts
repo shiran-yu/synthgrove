@@ -16,9 +16,21 @@ import {
   computeAcousticFingerprint,
   computeParamDiff,
   cosineSimilarity,
+  sanitizeSynthPatchParams,
+  sanitizeTimbreAxes,
   vectorToPgLiteral,
 } from '../audio/fingerprint'
 import { SEED_PATCHES } from '../audio/presets'
+
+const DEFAULT_PATCH_PARAMS = SEED_PATCHES[0].params
+
+function sanitizePatchRecord<T extends PatchRecord>(row: T): T {
+  return {
+    ...row,
+    params: sanitizeSynthPatchParams(row.params, DEFAULT_PATCH_PARAMS),
+    timbre_axes: sanitizeTimbreAxes(row.timbre_axes),
+  }
+}
 
 const BACKEND_URL = (import.meta.env.AMPLIFY_BACKEND_URL || '').trim()
 const BACKEND_KEY = (import.meta.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY || '').trim()
@@ -233,7 +245,7 @@ export async function fetchPatches(limit = 200): Promise<TimedResult<PatchRecord
       .order('star_count', { ascending: false })
       .limit(Math.min(500, limit))
     if (error) throw new Error(formatAmplifyError(error))
-    return (data ?? []) as PatchRecord[]
+    return ((data ?? []) as PatchRecord[]).map(sanitizePatchRecord)
   })
 }
 
@@ -263,7 +275,7 @@ export async function fetchSimilarPatches(
       match_limit: matchLimit,
     })
     if (error) throw new Error(formatAmplifyError(error))
-    return (data ?? []) as SimilarPatchResult[]
+    return ((data ?? []) as SimilarPatchResult[]).map(sanitizePatchRecord)
   })
 }
 
@@ -306,7 +318,7 @@ export async function searchPatchesHybrid(
       match_limit: matchLimit,
     })
     if (error) throw new Error(formatAmplifyError(error))
-    return (data ?? []) as SearchPatchResult[]
+    return ((data ?? []) as SearchPatchResult[]).map(sanitizePatchRecord)
   })
 }
 
@@ -324,7 +336,7 @@ export async function fetchPatchTree(targetId: string): Promise<TimedResult<Patc
 
     const { data, error } = await client().rpc('get_patch_tree', { target_id: targetId })
     if (error) throw new Error(formatAmplifyError(error))
-    return (data ?? []) as PatchRecord[]
+    return ((data ?? []) as PatchRecord[]).map(sanitizePatchRecord)
   })
 }
 

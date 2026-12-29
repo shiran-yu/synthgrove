@@ -936,6 +936,72 @@ const PARAM_BOUNDS: Record<string, [number, number]> = {
   swing: [0, 0.5],
 }
 
+export function sanitizeSynthPatchParams(
+  raw: unknown,
+  fallback: SynthPatchParams
+): SynthPatchParams {
+  const next: SynthPatchParams = {
+    ...fallback,
+    steps: fallback.steps.map((s) => ({ ...s })),
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return next
+  const rec = raw as Record<string, unknown>
+
+  if (Array.isArray(rec.steps) && rec.steps.length === 16) {
+    next.steps = rec.steps.map((item, idx) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return next.steps[idx]
+      const s = item as Record<string, unknown>
+      const note = Number(s.note)
+      const velocity = Number(s.velocity)
+      return {
+        active: Boolean(s.active),
+        note: Number.isFinite(note) ? Math.max(24, Math.min(96, Math.round(note))) : next.steps[idx].note,
+        accent: Boolean(s.accent),
+        velocity: Number.isFinite(velocity) ? Math.max(0.05, Math.min(1, velocity)) : next.steps[idx].velocity,
+      }
+    })
+  }
+
+  for (const key of Object.keys(fallback) as Array<keyof SynthPatchParams>) {
+    if (key === 'steps') continue
+    const val = rec[key]
+    const orig = fallback[key]
+    if (typeof orig === 'number') {
+      const n = typeof val === 'number' ? val : Number(val)
+      if (Number.isFinite(n)) {
+        const bounds = PARAM_BOUNDS[key]
+        const clamped = bounds ? Math.max(bounds[0], Math.min(bounds[1], n)) : n
+        ;(next as unknown as Record<string, unknown>)[key] =
+          key === 'bpm' || key === 'osc2Semi' ? Math.round(clamped) : clamped
+      }
+    } else if (typeof orig === 'string' && typeof val === 'string') {
+      if ((key === 'osc1Wave' || key === 'osc2Wave') && !VALID_WAVES.has(val)) continue
+      if (key === 'filterType' && !VALID_FILTERS.has(val)) continue
+      if (key === 'lfoTarget' && !VALID_LFO.has(val)) continue
+      ;(next as unknown as Record<string, unknown>)[key] = val
+    }
+  }
+  return next
+}
+
+export function sanitizeTimbreAxes(raw: unknown): TimbreAxes {
+  const rec = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+  const clampAxis = (v: unknown, def = 50): number => {
+    const n = Number(v)
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : def
+  }
+  return {
+    warmth: clampAxis(rec.warmth),
+    brightness: clampAxis(rec.brightness),
+    shimmer: clampAxis(rec.shimmer),
+    space: clampAxis(rec.space),
+    grit: clampAxis(rec.grit),
+    punch: clampAxis(rec.punch),
+    atlasX: clampAxis(rec.atlasX),
+    atlasY: clampAxis(rec.atlasY),
+  }
+}
+
 export function decodeTweaksFromUrlParam(
   base: SynthPatchParams,
   encoded: string | null

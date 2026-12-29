@@ -6,6 +6,8 @@ import {
   decodeTweaksFromUrlParam,
   encodeTweaksToUrlParam,
   morphPatchParams,
+  sanitizeSynthPatchParams,
+  sanitizeTimbreAxes,
 } from '../src/audio/fingerprint'
 import { SEED_PATCHES } from '../src/audio/presets'
 import { encodePatchMidi, renderPatchWav } from '../src/audio/exporters'
@@ -156,5 +158,51 @@ describe('SynthGrove DSP & Acoustic Fingerprinter', () => {
     expect(safe!.masterGain).toBe(1)
     expect(safe!.reverbDecay).toBe(5.5)
     expect(safe!.filterCutoff).toBe(60)
+  })
+
+  it('sanitizes malformed remote JSONB params and timbre_axes defensively without NaN', () => {
+    const base = SEED_PATCHES[0].params
+    const cleanParams = sanitizeSynthPatchParams(
+      {
+        osc1Wave: 'invalid-wave',
+        filterType: 'invalid-filter',
+        filterCutoff: -999,
+        bpm: 0,
+        masterGain: 42,
+        ampRelease: Number.NaN,
+        drive: 'not-a-number',
+        steps: 'broken',
+      },
+      base
+    )
+    expect(cleanParams.osc1Wave).toBe(base.osc1Wave)
+    expect(cleanParams.filterType).toBe(base.filterType)
+    expect(cleanParams.filterCutoff).toBe(60)
+    expect(cleanParams.bpm).toBe(50)
+    expect(cleanParams.masterGain).toBe(1)
+    expect(cleanParams.ampRelease).toBe(base.ampRelease)
+    expect(cleanParams.drive).toBe(base.drive)
+    expect(cleanParams.steps).toHaveLength(16)
+
+    const cleanAxes = sanitizeTimbreAxes({
+      warmth: 'NaN',
+      brightness: 999,
+      shimmer: -25,
+      space: null,
+      grit: undefined,
+      punch: 64.6,
+      atlasX: 180,
+      atlasY: -10,
+    })
+    expect(cleanAxes).toEqual({
+      warmth: 50,
+      brightness: 100,
+      shimmer: 0,
+      space: 0,
+      grit: 50,
+      punch: 65,
+      atlasX: 100,
+      atlasY: 0,
+    })
   })
 })

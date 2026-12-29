@@ -116,8 +116,8 @@ aws amplifygen3 db lint --env preview --schema public,private --level performanc
 # 1. TypeScript strict check + production Vite build
 npm run build
 
-# 2. Unit tests (DSP physics, centered 32-D vectors, warm timing, morphing, WAV/MIDI, bounds-clamped Share URLs)
-#    + 150-patch OOD acoustic retrieval (98.67% Recall@1, 0.9933 MRR) & 215-row PGlite storage/HNSW scaling (832 kB total, ~3.96 KB/patch)
+# 2. Unit tests (DSP physics, 32-D vectors [26 rendered-audio + 6 DSP-control], morphing, WAV/MIDI, bounds-clamped Share URLs & remote JSONB sanitization)
+#    + 150-patch perturbation-stability & cross-recipe equivalence benchmark (+1.1578 acoustic margin vs -0.1935 raw-parameter baseline) & 215-row PGlite scaling (832 kB total, ~3.96 KB/patch)
 #    + PGlite PostgreSQL migration, pgvector, ltree, pg_trgm, multi-user RLS & adversarial exploit regressions
 #    + Real @aws-amplifygen3/backend-client-js E2E test suite
 npm test

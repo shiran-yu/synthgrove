@@ -16,10 +16,16 @@ const METRICS: Array<{ key: keyof TimbreAxes; label: string }> = [
   { key: 'punch', label: 'Punch' },
 ]
 
+function safeAxisValue(raw: unknown): number {
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return 0
+  return Math.max(0, Math.min(100, n))
+}
+
 function polygonPoints(axes: TimbreAxes, cx: number, cy: number, radius: number): string {
   return METRICS.map((m, idx) => {
     const angle = (Math.PI * 2 * idx) / METRICS.length - Math.PI / 2
-    const val = Number(axes[m.key]) / 100
+    const val = safeAxisValue(axes?.[m.key]) / 100
     const r = Math.max(0.1, val) * radius
     return `${(cx + Math.cos(angle) * r).toFixed(1)},${(cy + Math.sin(angle) * r).toFixed(1)}`
   }).join(' ')
@@ -29,7 +35,8 @@ export function TimbreRadar({ axes, compareAxes, compareLabel, vector }: TimbreR
   const cx = 114
   const cy = 92
   const radius = 56
-  const l2Norm = vector.length > 0 ? Math.hypot(...vector).toFixed(3) : '0.000'
+  const safeVector = (vector ?? []).map((v) => (Number.isFinite(v) ? v : 0))
+  const l2Norm = safeVector.length > 0 ? Math.hypot(...safeVector).toFixed(3) : '0.000'
 
   return (
     <div className="h-full rounded-xl border border-white/10 bg-[#14110e] p-3 flex flex-col justify-between">
@@ -132,7 +139,7 @@ export function TimbreRadar({ axes, compareAxes, compareLabel, vector }: TimbreR
         </div>
         <div className="relative flex items-center gap-[2px] h-7" aria-hidden="true">
           <div className="absolute inset-x-0 top-1/2 h-px bg-white/10" />
-          {vector.slice(0, 32).map((val, idx) => {
+          {safeVector.slice(0, 32).map((val, idx) => {
             const pct = Math.max(8, Math.min(48, Math.round(Math.abs(val) * 145)))
             const positive = val >= 0
             return (
